@@ -1,0 +1,829 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>EDU 邮箱管理系统</title>
+
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+		<script src="https://cdn.tailwindcss.com"></script>
+		<script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+		<style>
+			/* 背景图 */
+			.auth-bg {
+				background-image: url('https://images.unsplash.com/photo-1477346611705-65d1883cee1e?q=80&w=2070&auto=format&fit=crop');
+				background-size: cover;
+				background-position: center;
+			}
+			/* 磨砂玻璃质感加强 */
+			.glass-panel {
+				background: rgba(255, 255, 255, 0.9);
+				backdrop-filter: blur(20px);
+				border: 1px solid rgba(255, 255, 255, 0.5);
+			}
+
+			/* Toast 动画 */
+			.toast-enter-active,
+			.toast-leave-active {
+				transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+			}
+			.toast-enter-from,
+			.toast-leave-to {
+				opacity: 0;
+				transform: translateY(-20px) scale(0.95);
+			}
+
+			/* 修复下拉框默认样式 */
+			.custom-select {
+				appearance: none; /* 去掉默认箭头 */
+				-webkit-appearance: none;
+				background-color: transparent;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="app" class="h-screen flex flex-col text-slate-800 relative font-sans">
+			<div class="fixed top-6 right-0 left-0 z-[100] flex flex-col items-center gap-2 pointer-events-none">
+				<transition-group name="toast">
+					<div
+						v-for="t in toasts"
+						:key="t.id"
+						:class="t.type === 'success' ? 'bg-emerald-500 text-white shadow-emerald-500/30' : 'bg-rose-500 text-white shadow-rose-500/30'"
+						class="px-6 py-3 rounded-full shadow-lg flex items-center gap-3 pointer-events-auto backdrop-blur-md bg-opacity-95 transform transition-all"
+					>
+						<span class="text-lg">{{ t.type === 'success' ? 'check_circle' : 'error' }}</span>
+						<span class="font-medium text-sm">{{ t.msg }}</span>
+					</div>
+				</transition-group>
+			</div>
+
+			<div v-if="!token" class="flex-1 auth-bg flex items-center justify-center p-4">
+				<div class="glass-panel w-full max-w-[420px] p-10 rounded-2xl shadow-2xl relative overflow-hidden">
+					<div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-400 to-purple-500"></div>
+
+					<!-- Logo -->
+					<svg
+						width="48"
+						height="48"
+						viewBox="0 0 48 48"
+						fill="none"
+						xmlns="http://www.w3.org/2000/svg"
+						class="mb-4 mx-auto drop-shadow-lg"
+					>
+						<rect width="48" height="48" rx="12" fill="url(#paint0_linear)" />
+						<path d="M24 10L38 38L24 30L10 38L24 10Z" fill="white" stroke="white" stroke-width="2" stroke-linejoin="round" />
+						<path d="M10 26H6M14 18H8" stroke="rgba(255,255,255,0.6)" stroke-width="2" stroke-linecap="round" />
+
+						<defs>
+							<linearGradient id="paint0_linear" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+								<stop stop-color="#3B82F6" />
+								<stop offset="1" stop-color="#8B5CF6" />
+							</linearGradient>
+						</defs>
+					</svg>
+
+					<h1 class="text-3xl font-extrabold text-center mb-2 text-slate-800 tracking-tight">EDU Mail</h1>
+					<p class="text-center text-slate-500 mb-8 text-sm">专业的域名邮箱托管系统</p>
+
+					<div class="mb-5">
+						<div class="flex justify-between items-center mb-2">
+							<label class="block text-xs font-bold text-slate-500 uppercase tracking-wider">邮箱账号</label>
+							<!-- <button
+								@click="toggleInputMode"
+								class="text-xs text-slate-400 hover:text-blue-600 transition-colors flex items-center gap-1 group"
+							>
+								<span>{{ manualMode ? '返回选择模式' : '管理员/手动输入' }}</span>
+								<svg
+									xmlns="http://www.w3.org/2000/svg"
+									fill="none"
+									viewBox="0 0 24 24"
+									stroke-width="1.5"
+									stroke="currentColor"
+									class="w-3 h-3 group-hover:rotate-180 transition-transform"
+								>
+									<path
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"
+									/>
+								</svg>
+							</button> -->
+						</div>
+
+						<div class="relative group">
+							<div
+								v-if="!manualMode"
+								class="flex items-stretch border border-slate-200 rounded-lg overflow-hidden bg-slate-50 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 transition-all shadow-sm"
+							>
+								<input
+									v-model="form.username"
+									type="text"
+									class="flex-1 p-3.5 bg-transparent outline-none text-slate-700 placeholder:text-slate-400 min-w-0"
+									placeholder="设置前缀"
+								/>
+
+								<div class="w-px bg-slate-200 my-2"></div>
+
+								<div class="relative bg-white hover:bg-slate-50 transition-colors">
+									<select
+										v-model="form.domain"
+										class="custom-select h-full pl-3 pr-8 text-sm font-medium text-slate-600 outline-none cursor-pointer w-full"
+									>
+										<option v-for="d in allowedDomains" :value="d">{{ d }}</option>
+									</select>
+									<div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-400">
+										<svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+											<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+										</svg>
+									</div>
+								</div>
+							</div>
+
+							<div
+								v-else
+								class="border border-slate-200 rounded-lg bg-slate-50 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 transition-all shadow-sm"
+							>
+								<input
+									v-model="form.fullEmail"
+									type="email"
+									class="w-full p-3.5 bg-transparent outline-none text-slate-700 placeholder:text-slate-400"
+									placeholder="admin@example.com"
+								/>
+							</div>
+						</div>
+					</div>
+
+					<div class="mb-6">
+						<label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">密码</label>
+						<div
+							class="border border-slate-200 rounded-lg bg-slate-50 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 transition-all shadow-sm"
+						>
+							<input
+								v-model="form.password"
+								type="password"
+								class="w-full p-3.5 bg-transparent outline-none text-slate-700 placeholder:text-slate-400"
+								placeholder="••••••••"
+							/>
+						</div>
+					</div>
+
+					<div v-if="isRegistering" class="mb-6 animate-fade-in">
+						<label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">注册邀请码</label>
+						<div
+							class="border border-slate-200 rounded-lg bg-slate-50 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 transition-all shadow-sm"
+						>
+							<input
+								v-model="form.code"
+								type="text"
+								class="w-full p-3.5 bg-transparent outline-none text-slate-700 placeholder:text-slate-400 tracking-widest font-mono"
+								placeholder="VIP-CODE"
+							/>
+						</div>
+					</div>
+
+					<button
+						@click="submitAuth"
+						class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-3.5 rounded-lg transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 active:scale-95 text-sm"
+					>
+						{{ isRegistering ? '立即注册账号' : '安全登录' }}
+					</button>
+
+					<div class="mt-6 text-center">
+						<button class="text-sm text-slate-500 hover:text-slate-800 transition-colors font-medium" @click="toggleMode">
+							{{ isRegistering ? '已有账号？去登录' : '没有账号？创建新账户' }}
+						</button>
+					</div>
+				</div>
+			</div>
+
+			<div v-else class="flex flex-1 overflow-hidden bg-slate-900 text-slate-200 relative">
+				<div
+					v-if="user.is_blocked"
+					class="absolute inset-0 z-50 bg-slate-950/90 flex flex-col items-center justify-center p-8 text-center backdrop-blur-sm transition-all duration-500"
+				>
+					<div class="bg-red-500/10 p-6 rounded-full mb-4 ring-1 ring-red-500/50 animate-pulse"><div class="text-6xl">🔒</div></div>
+					<h2 class="text-3xl font-bold text-white mb-2">账号已停用</h2>
+					<p class="text-slate-400 mb-8">管理员已限制此账号的访问权限</p>
+
+					<div class="flex gap-4">
+						<button
+							@click="checkStatus"
+							class="bg-blue-600 text-white px-6 py-2.5 rounded-lg hover:bg-blue-500 transition font-bold flex items-center gap-2"
+						>
+							<span v-if="loading">⏳</span>
+							<span>刷新状态</span>
+						</button>
+						<button @click="logout" class="bg-white text-slate-900 px-6 py-2.5 rounded-lg hover:bg-slate-200 transition font-bold">
+							退出
+						</button>
+					</div>
+				</div>
+
+				<div v-if="!user.is_blocked" class="flex w-full h-full">
+					<div class="w-64 bg-slate-950 p-4 flex flex-col border-r border-slate-800">
+						<div class="mb-8 px-2 py-3 bg-slate-900 rounded-lg border border-slate-800">
+							<div class="font-bold text-white text-sm truncate mb-1">{{ user.email }}</div>
+							<span
+								class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide"
+								:class="user.role==='admin'?'bg-purple-500/20 text-purple-300 ring-1 ring-purple-500/50':'bg-blue-500/20 text-blue-300 ring-1 ring-blue-500/50'"
+							>
+								{{ user.role === 'admin' ? 'Administrator' : 'User' }}
+							</span>
+						</div>
+						<nav class="flex-1 space-y-1">
+							<button
+								@click="view='inbox'"
+								:class="navClass(view==='inbox')"
+								class="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium transition-all"
+							>
+								📥 收件箱
+							</button>
+							<button
+								@click="view='settings'"
+								:class="navClass(view==='settings')"
+								class="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium transition-all"
+							>
+								⚙️ 设置
+							</button>
+							<div v-if="user.role === 'admin'" class="mt-8 pt-4 border-t border-slate-800">
+								<p class="px-3 text-[10px] text-slate-500 mb-2 font-bold uppercase tracking-wider">Console</p>
+								<button
+									@click="loadAdmin('users')"
+									:class="navClass(view==='admin_users')"
+									class="w-full text-left px-3 py-2 rounded text-sm transition-colors"
+								>
+									👥 用户管理
+								</button>
+								<button
+									@click="loadAdmin('codes')"
+									:class="navClass(view==='admin_codes')"
+									class="w-full text-left px-3 py-2 rounded text-sm transition-colors"
+								>
+									🔑 注册码管理
+								</button>
+								<button
+									@click="loadAdmin('domains')"
+									:class="navClass(view==='admin_domains')"
+									class="w-full text-left px-3 py-2 rounded text-sm transition-colors"
+								>
+									🌐 域名管理
+								</button>
+								<button
+									@click="view='admin_send'"
+									:class="navClass(view==='admin_send')"
+									class="w-full text-left px-3 py-2 rounded text-sm transition-colors"
+								>
+									📤 发送邮件
+								</button>
+							</div>
+						</nav>
+						<button
+							@click="logout"
+							class="text-slate-400 hover:text-white text-sm mt-4 px-3 py-2 hover:bg-slate-800 rounded transition-colors text-left flex items-center gap-2"
+						>
+							<span>🚪</span> 退出登录
+						</button>
+					</div>
+
+					<div class="flex-1 flex flex-col min-w-0 bg-slate-900">
+						<header
+							class="h-16 border-b border-slate-800 flex items-center px-6 bg-slate-900/80 backdrop-blur sticky top-0 z-10 justify-between"
+						>
+							<h2 class="text-lg font-semibold text-white tracking-tight">{{ pageTitle }}</h2>
+							<div class="text-xs text-slate-500">Cloudflare Email System</div>
+						</header>
+						<main class="flex-1 overflow-auto p-6 scroll-smooth">
+							<div v-if="view === 'inbox'" class="max-w-4xl mx-auto">
+								<div class="flex justify-between items-center mb-6">
+									<h3 class="text-slate-400 text-sm">邮件列表</h3>
+									<button
+										@click="fetchEmails"
+										class="text-xs bg-slate-800 hover:bg-slate-700 text-blue-400 px-3 py-1.5 rounded-full border border-slate-700 transition"
+									>
+										↻ 刷新
+									</button>
+								</div>
+								<div v-if="emails.length === 0" class="flex flex-col items-center justify-center py-20 text-slate-600">
+									<div class="text-4xl mb-4 opacity-50">📭</div>
+									<p>暂无新邮件</p>
+								</div>
+								<div v-else class="space-y-3">
+									<div
+										v-for="email in emails"
+										@click="selectedEmail=email"
+										class="bg-slate-800/50 p-4 rounded-xl border border-slate-700/50 hover:border-blue-500/50 hover:bg-slate-800 cursor-pointer transition-all group"
+									>
+										<div class="flex justify-between mb-1.5">
+											<span class="font-bold text-slate-200 group-hover:text-blue-400 transition-colors">{{ email.sender }}</span>
+											<span class="text-xs text-slate-500 font-mono">{{ new Date(email.created_at).toLocaleString() }}</span>
+										</div>
+										<div class="font-medium text-slate-300 text-sm truncate">{{ email.subject }}</div>
+									</div>
+								</div>
+							</div>
+
+							<div v-if="view === 'settings'" class="max-w-md mx-auto mt-10">
+								<div class="bg-slate-800 p-8 rounded-2xl border border-slate-700 shadow-xl">
+									<h3 class="text-lg font-bold text-white mb-6">安全设置</h3>
+									<div class="space-y-4">
+										<div>
+											<label class="text-xs text-slate-400 mb-1.5 block">新密码</label>
+											<input
+												v-model="newPassword"
+												type="password"
+												class="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white focus:border-blue-500 outline-none transition-colors"
+											/>
+										</div>
+										<button
+											@click="changePassword"
+											class="w-full bg-blue-600 hover:bg-blue-500 text-white py-3 rounded-lg font-medium transition-colors"
+										>
+											更新密码
+										</button>
+									</div>
+								</div>
+							</div>
+
+							<div v-if="['admin_users', 'admin_domains'].includes(view)" class="max-w-6xl mx-auto">
+								<div v-if="view === 'admin_domains'" class="bg-slate-800 p-6 rounded-xl border border-slate-700 mb-6 flex gap-4 shadow-lg">
+									<input
+										v-model="newDomainStr"
+										placeholder="@example.com"
+										class="flex-1 bg-slate-900 border border-slate-600 rounded-lg p-3 text-white outline-none focus:border-blue-500"
+									/>
+									<button @click="addDomain" class="bg-blue-600 hover:bg-blue-500 text-white px-6 rounded-lg font-medium transition-colors">
+										添加域名
+									</button>
+								</div>
+
+								<div class="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden shadow-lg">
+									<table class="w-full text-left text-sm text-slate-400">
+										<thead class="bg-slate-950 text-slate-300 uppercase text-xs tracking-wider">
+											<tr>
+												<th
+													class="p-4 font-semibold"
+													v-for="h in (view==='admin_users'?['邮箱','角色','注册时间','操作']:['域名后缀','操作'])"
+												>
+													{{h}}
+												</th>
+											</tr>
+										</thead>
+										<tbody class="divide-y divide-slate-700/50">
+											<tr v-if="adminData.domains.length === 0">
+												<td colspan="3" class="p-8 text-center text-slate-500">暂无域名，请添加</td>
+											</tr>
+											<tr
+												v-else
+												v-for="item in (view==='admin_users'?adminData.users:adminData.domains)"
+												class="hover:bg-slate-700/30 transition-colors"
+											>
+												<template v-if="view==='admin_users'">
+													<td class="p-4 text-white">{{ item.email }}</td>
+													<td class="p-4">
+														<span
+															class="px-2 py-0.5 rounded text-xs border"
+															:class="item.role==='admin'?'border-purple-500 text-purple-400':'border-blue-500 text-blue-400'"
+															>{{ item.role }}</span
+														>
+													</td>
+													<td class="p-4 text-xs font-mono">{{ new Date(item.created_at).toLocaleDateString() }}</td>
+													<td class="p-4">
+														<button
+															@click="toggleBlock(item)"
+															class="hover:underline"
+															:class="item.is_blocked?'text-green-400':'text-red-400'"
+														>
+															{{ item.is_blocked?'解封':'封禁' }}
+														</button>
+													</td>
+												</template>
+												<template v-else>
+													<td class="p-4 text-white font-mono text-base">{{ item.domain }}</td>
+													<td class="p-4">
+														<button
+															@click="deleteDomain(item)"
+															class="text-red-400 hover:text-red-300 hover:bg-red-500/10 px-3 py-1.5 rounded transition-colors text-xs"
+														>
+															移除
+														</button>
+													</td>
+												</template>
+											</tr>
+										</tbody>
+									</table>
+								</div>
+							</div>
+
+							<div v-if="view === 'admin_codes'" class="max-w-6xl mx-auto">
+								<div class="bg-slate-800 p-6 rounded-xl border border-slate-700 mb-8 shadow-lg">
+									<h3 class="text-white font-bold mb-4">生成新注册码</h3>
+									<div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+										<div class="md:col-span-2">
+											<label class="text-xs text-slate-500 block mb-1.5">字符 (留空自动生成)</label>
+											<input
+												v-model="newCodeStr"
+												placeholder="例如: VIP-888"
+												class="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white outline-none focus:border-green-500 transition-colors"
+											/>
+										</div>
+										<div>
+											<label class="text-xs text-slate-500 block mb-1.5">可用次数</label>
+											<input
+												v-model="newCodeMax"
+												type="number"
+												class="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white outline-none focus:border-green-500 transition-colors"
+											/>
+										</div>
+										<div>
+											<label class="text-xs text-slate-500 block mb-1.5">权限角色</label>
+											<select
+												v-model="newCodeRole"
+												class="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white outline-none focus:border-green-500 transition-colors appearance-none"
+											>
+												<option value="user">普通用户</option>
+												<option value="admin">管理员</option>
+											</select>
+										</div>
+									</div>
+									<button
+										@click="createCode"
+										class="w-full mt-4 bg-green-600 hover:bg-green-500 text-white py-3 rounded-lg font-bold transition-colors shadow-lg shadow-green-900/20"
+									>
+										立即生成
+									</button>
+								</div>
+
+								<div
+									v-if="adminData.codes.length === 0"
+									class="text-center py-10 text-slate-500 bg-slate-800 rounded-xl border border-slate-700"
+								>
+									暂无生成的注册码
+								</div>
+								<div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+									<div
+										v-for="c in adminData.codes"
+										class="bg-slate-800 rounded-xl border border-slate-700 p-5 relative overflow-hidden group hover:border-slate-500 transition-colors"
+									>
+										<div class="flex justify-between items-start mb-2">
+											<div class="text-xl font-mono font-bold text-yellow-400 tracking-wide">{{ c.code }}</div>
+											<span
+												class="text-[10px] uppercase border px-1.5 py-0.5 rounded"
+												:class="c.assign_role==='admin'?'border-purple-500 text-purple-400':'border-blue-500 text-blue-400'"
+												>{{ c.assign_role || 'user' }}</span
+											>
+										</div>
+										<div class="text-xs text-slate-400 flex justify-between items-center">
+											<span>已用: <b class="text-white">{{ c.used_count }}</b> / {{ c.max_uses }}</span>
+											<span class="text-slate-600">ID: {{ c.id }}</span>
+										</div>
+										<div
+											class="absolute bottom-0 left-0 h-1 bg-gradient-to-r from-yellow-600 to-yellow-400 transition-all duration-500"
+											:style="{width: (c.used_count/c.max_uses*100)+'%'}"
+										></div>
+									</div>
+								</div>
+							</div>
+
+							<div v-if="view === 'admin_send'" class="max-w-2xl mx-auto">
+								<div class="bg-slate-800 p-8 rounded-2xl border border-slate-700 shadow-xl space-y-5">
+									<h3 class="text-lg font-bold text-white mb-2">撰写邮件</h3>
+									<input
+										v-model="sendForm.to"
+										placeholder="收件人 (To)"
+										class="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white focus:border-blue-500 outline-none"
+									/>
+									<input
+										v-model="sendForm.subject"
+										placeholder="邮件主题 (Subject)"
+										class="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white focus:border-blue-500 outline-none"
+									/>
+									<textarea
+										v-model="sendForm.content"
+										rows="8"
+										placeholder="邮件正文..."
+										class="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white focus:border-blue-500 outline-none resize-none"
+									></textarea>
+									<button
+										@click="sendEmail"
+										:disabled="sending"
+										class="w-full bg-blue-600 hover:bg-blue-500 disabled:bg-slate-600 disabled:cursor-not-allowed text-white py-3.5 rounded-lg font-bold flex items-center justify-center gap-2 transition-all"
+									>
+										<span v-if="sending" class="animate-spin h-5 w-5 border-2 border-white border-t-transparent rounded-full"></span>
+										<span v-else>🚀</span>
+										<span>{{ sending ? '正在发送...' : '发送邮件' }}</span>
+									</button>
+								</div>
+							</div>
+						</main>
+					</div>
+				</div>
+			</div>
+
+			<div v-if="selectedEmail" class="fixed inset-0 bg-black/60 z-[60] backdrop-blur-sm flex items-center justify-center p-4">
+				<div
+					class="bg-slate-900 w-full max-w-3xl rounded-2xl border border-slate-700 shadow-2xl flex flex-col max-h-[85vh] animate-fade-in-up"
+				>
+					<div class="p-5 border-b border-slate-800 flex justify-between items-start bg-slate-800/50 rounded-t-2xl">
+						<div>
+							<h3 class="font-bold text-white text-xl mb-1">{{ selectedEmail.subject }}</h3>
+							<p class="text-sm text-slate-400">From: <span class="text-blue-300">{{ selectedEmail.sender }}</span></p>
+						</div>
+						<button @click="selectedEmail=null" class="text-slate-500 hover:text-white p-1 rounded-full hover:bg-slate-700 transition">
+							<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+							</svg>
+						</button>
+					</div>
+					<div class="p-8 overflow-y-auto text-slate-300 leading-relaxed whitespace-pre-wrap font-sans text-base">
+						{{ selectedEmail.body }}
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<script>
+			const { createApp, ref, computed, onMounted } = Vue;
+
+			createApp({
+				setup() {
+					const token = ref(localStorage.getItem('token') || '');
+					const user = ref(JSON.parse(localStorage.getItem('user_info') || '{}'));
+					const view = ref('inbox');
+					const isRegistering = ref(false);
+					const form = ref({ username: '', domain: '', fullEmail: '', password: '', code: '' });
+					const allowedDomains = ref([]);
+					const manualMode = ref(false);
+					const emails = ref([]);
+					const adminData = ref({ users: [], codes: [], domains: [] });
+					const selectedEmail = ref(null);
+					const toasts = ref([]);
+
+					const newCodeStr = ref('');
+					const newCodeMax = ref(10);
+					const newCodeRole = ref('user');
+					const newPassword = ref('');
+					const newDomainStr = ref('');
+					const sendForm = ref({ to: '', subject: '', content: '' });
+					const sending = ref(false);
+
+					// 🔥 修改 1: 彻底移除 API_URL 变量，我们不需要它了
+					// const API_URL = ref('');
+
+					const pageTitle = computed(
+						() =>
+							({
+								inbox: '收件箱',
+								settings: '账户设置',
+								admin_users: '用户管理',
+								admin_codes: '注册码中心',
+								admin_domains: '域名管理',
+								admin_send: '发送邮件',
+							}[view.value] || '系统面板')
+					);
+
+					const navClass = (active) =>
+						active ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/50' : 'text-slate-400 hover:bg-slate-800 hover:text-white';
+
+					const showToast = (msg, type = 'success') => {
+						const id = Date.now();
+						toasts.value.push({ id, msg, type });
+						setTimeout(() => {
+							toasts.value = toasts.value.filter((t) => t.id !== id);
+						}, 3000);
+					};
+
+					// 🔥 修改 2: 彻底删除 loadConfig 函数，防止它去后台拉取旧配置
+
+					// 🔥 修改 3: 简化 req 函数，强制使用相对路径
+					const req = async (path, method = 'GET', body = null) => {
+						// ❌ 删除这就行旧代码：const baseUrl = API_URL.value || '...';
+
+						const opts = { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token.value}` } };
+						if (body) opts.body = JSON.stringify(body);
+
+						// ✅ 直接请求 path (例如 /api/login)，浏览器会自动补全为当前域名
+						const res = await fetch(path, opts);
+						const data = await res.json();
+
+						if (res.status === 403 && data.error === 'ACCOUNT_BLOCKED') {
+							user.value.is_blocked = true;
+							throw new Error('账号已被封禁');
+						}
+
+						if (res.ok && user.value.is_blocked) {
+							user.value.is_blocked = false;
+							showToast('账号已解封！');
+						}
+
+						if (res.status === 401 && path !== '/api/login') {
+							logout();
+							throw new Error('登录已过期');
+						}
+						if (!res.ok) throw new Error(data.error || '请求失败');
+						return data;
+					};
+
+					// ... (checkStatus, fetchPublicDomains 等中间函数保持不变，无需修改) ...
+					const checkStatus = async () => {
+						try {
+							await req('/api/my-emails');
+						} catch (e) {
+							showToast('账户仍处于封禁状态', 'error');
+						}
+					};
+					const fetchPublicDomains = async () => {
+						try {
+							const list = await req('/api/domains');
+							allowedDomains.value = list;
+							if (list.length > 0 && !form.value.domain) form.value.domain = list[0];
+						} catch (e) {
+							console.error('获取域名失败' + e);
+						}
+					};
+
+					const submitAuth = async () => {
+						try {
+							let finalEmail = manualMode.value ? form.value.fullEmail : form.value.username + form.value.domain;
+							if (!finalEmail) throw new Error('请填写完整邮箱');
+							const endpoint = isRegistering.value ? '/api/register' : '/api/login';
+							const data = await req(endpoint, 'POST', { email: finalEmail, password: form.value.password, code: form.value.code });
+							if (isRegistering.value) {
+								showToast('注册成功！请登录');
+								isRegistering.value = false;
+								manualMode.value = true;
+								form.value.fullEmail = finalEmail;
+							} else {
+								token.value = data.token;
+								user.value = data;
+								localStorage.setItem('token', data.token);
+								localStorage.setItem('user_info', JSON.stringify(data));
+								showToast(`欢迎, ${data.role === 'admin' ? '管理员' : '用户'}!`);
+								fetchEmails();
+								startHeartbeat();
+							}
+						} catch (e) {
+							showToast(e.message, 'error');
+						}
+					};
+
+					// ... (heartbeat, logout, fetchEmails, loadAdmin 等保持不变) ...
+					let heartbeatTimer = null;
+					const startHeartbeat = () => {
+						if (heartbeatTimer) clearInterval(heartbeatTimer);
+						heartbeatTimer = setInterval(async () => {
+							if (!token.value) return;
+							try {
+								await req('/api/ping');
+								if (user.value.is_blocked) {
+									user.value.is_blocked = false;
+									showToast('账号已解封，欢迎回来！');
+								}
+							} catch (e) {}
+						}, 5000);
+					};
+					const logout = () => {
+						token.value = '';
+						localStorage.removeItem('token');
+						if (heartbeatTimer) clearInterval(heartbeatTimer);
+						showToast('已安全退出');
+					};
+					const fetchEmails = async () => {
+						try {
+							emails.value = await req('/api/my-emails');
+							showToast('已刷新');
+						} catch (e) {}
+					};
+					const loadAdmin = async (type) => {
+						view.value = `admin_${type}`;
+						if (type === 'domains') adminData.value.domains = await req('/api/admin/domains-list');
+						else adminData.value[type] = await req(`/api/admin/${type}`);
+					};
+
+					// ... (管理员操作函数保持不变) ...
+					const toggleBlock = async (u) => {
+						try {
+							await req('/api/admin/toggle-block', 'POST', { userId: u.id, block: !u.is_blocked });
+							loadAdmin('users');
+							showToast('状态已更新');
+						} catch (e) {
+							showToast(e.message, 'error');
+						}
+					};
+					const changePassword = async () => {
+						try {
+							await req('/api/change-password', 'POST', { newPassword: newPassword.value });
+							showToast('密码修改成功');
+						} catch (e) {
+							showToast(e.message, 'error');
+						}
+					};
+					const sendEmail = async () => {
+						if (!sendForm.value.to || !sendForm.value.subject || !sendForm.value.content) return showToast('请填写完整邮件信息', 'error');
+						sending.value = true;
+						try {
+							await req('/api/admin/send-email', 'POST', sendForm.value);
+							showToast('✅ 邮件发送成功！');
+							sendForm.value = { to: '', subject: '', content: '' };
+						} catch (e) {
+							showToast(e.message, 'error');
+						} finally {
+							sending.value = false;
+						}
+					};
+					const addDomain = async () => {
+						let d = newDomainStr.value.trim();
+						if (!d) return;
+						if (!d.startsWith('@')) d = '@' + d;
+						try {
+							await req('/api/admin/add-domain', 'POST', { domain: d });
+							newDomainStr.value = '';
+							loadAdmin('domains');
+							fetchPublicDomains();
+							showToast('域名添加成功');
+						} catch (e) {
+							showToast(e.message, 'error');
+						}
+					};
+					const deleteDomain = async (d) => {
+						if (!confirm('确认删除?')) return;
+						try {
+							await req('/api/admin/delete-domain', 'POST', { id: d.id });
+							loadAdmin('domains');
+							fetchPublicDomains();
+							showToast('已删除');
+						} catch (e) {
+							showToast(e.message, 'error');
+						}
+					};
+					const createCode = async () => {
+						if (!newCodeStr.value && !confirm('留空将自动生成随机字符，确定吗？')) return;
+						try {
+							const codeToSend = newCodeStr.value || Math.random().toString(36).substring(2, 10).toUpperCase();
+							await req('/api/admin/create-code', 'POST', { code: codeToSend, maxUses: newCodeMax.value, targetRole: newCodeRole.value });
+							loadAdmin('codes');
+							newCodeStr.value = '';
+							showToast(`成功生成 ${newCodeRole.value === 'admin' ? '管理员' : '普通'} 注册码`);
+						} catch (e) {
+							showToast(e.message, 'error');
+						}
+					};
+
+					const toggleInputMode = () => {
+						manualMode.value = !manualMode.value;
+					};
+					const toggleMode = () => {
+						isRegistering.value = !isRegistering.value;
+						form.value.password = '';
+					};
+
+					// 🔥 修改 4: onMounted 此时非常干净
+					onMounted(async () => {
+						fetchPublicDomains();
+						if (token.value) {
+							fetchEmails();
+							startHeartbeat();
+						}
+					});
+
+					return {
+						// API_URL, // 移除
+						token,
+						user,
+						view,
+						isRegistering,
+						form,
+						allowedDomains,
+						emails,
+						adminData,
+						selectedEmail,
+						manualMode,
+						toasts,
+						newCodeStr,
+						newCodeMax,
+						newCodeRole,
+						newPassword,
+						newDomainStr,
+						sendForm,
+						pageTitle,
+						sending,
+						navClass,
+						submitAuth,
+						toggleMode,
+						logout,
+						fetchEmails,
+						checkStatus,
+						loadAdmin,
+						toggleBlock,
+						createCode,
+						changePassword,
+						sendEmail,
+						addDomain,
+						deleteDomain,
+						toggleInputMode,
+					};
+				},
+			}).mount('#app');
+		</script>
+	</body>
+</html>
