@@ -7,7 +7,7 @@ const JWT_SECRET = "change_this_to_random_secret";
 export interface Env { 
   DB: D1Database;
   RESEND_API_KEY: string;
-  API_URL: string; // ✅ 取消注释
+  API_URL: string;
   ASSETS: Fetcher;
 } 
 
