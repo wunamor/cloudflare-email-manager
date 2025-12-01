@@ -58,7 +58,7 @@ npx wrangler d1 create email-db
 
 复制终端输出的 `database_id`，填入 `wrangler.jsonc` 文件中的 `database_id` 字段。
 
-### 3. 配置 Resend (发送邮件)
+### 3. 配置 Resend (发送邮件)（没验证）
 
 1.  在 Resend 后台添加你的域名并完成 DNS 验证（SPF/DKIM/DMARC）。
 2.  获取 Resend API Key。
@@ -70,6 +70,9 @@ npx wrangler secret put RESEND_API_KEY
 ```
 
 ### 4. 初始化数据库表结构
+
+编辑 schema.sql 这个文件，将 “@wunamor.edu.pl” 变为你拥有的域名
+ **注意**：“@” 不能省略
 
 将表结构和初始数据同步到远程数据库：
 
@@ -85,14 +88,14 @@ npx wrangler d1 execute email-db --remote --file=./schema.sql
 npx wrangler deploy
 ```
 
-部署成功后，你会获得一个 Workers 的访问地址（例如 `https://your-project.workers.dev`），当然推荐绑定自定义域名。
+部署成功后，你会获得一个 Workers 的访问地址（例如 `https://your-project.workers.dev`，但默认已关闭），当然推荐绑定自定义域名。
 
 ### 6. 配置 Cloudflare Email Routing (关键)
 
 为了让 Worker 能收到邮件，必须配置路由规则：
 
 1.  登录 Cloudflare Dashboard -> 点击你的域名 -> **Email** -> **Routing Rules**。
-2.  启用 Email Routing（如果未启用，按提示添加 DNS 记录）。
+2.  启用 Email Routing（如果自定义路由未启用，按提示添加 DNS 记录）。
 3.  点击 **Create rule**：
     * **Custom address**: 选择 `Catch-all` (接收所有邮件) 或指定地址。
     * **Action**: 选择 `Send to a Worker`。
